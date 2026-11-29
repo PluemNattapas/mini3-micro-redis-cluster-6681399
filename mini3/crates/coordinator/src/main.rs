@@ -25,6 +25,34 @@ struct State {
     ring: Mutex<Ring>,
 }
 
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+
+    let ring = Ring::with_nodes(1, args.vnodes, args.nodes);
+    eprintln!(
+        "coordinator: epoch {}, {} nodes, {} vnodes each",
+        ring.epoch(),
+        ring.nodes().count(),
+        ring.vnodes()
+    );
+    let state = Arc::new(State { ring: Mutex::new(ring) });
+
+    let listener = TcpListener::bind((args.bind.as_str(), args.port)).await?;
+    eprintln!("coordinator listening on {}", listener.local_addr()?);
+
+    loop {
+        let (socket, _) = listener.accept().await?;
+        let _ = socket.set_nodelay(true);
+        let state = state.clone();
+        tokio::spawn(async move {
+            if let Err(e) = serve(socket, state).await {
+                eprintln!("connection error: {e}");
+            }
+        });
+    }
+}
+
 async fn serve(socket: TcpStream, state: Arc<State>) -> std::io::Result<()> {
     let mut conn = Connection::new(socket);
     while let Some(request) = conn.read_request().await? {
