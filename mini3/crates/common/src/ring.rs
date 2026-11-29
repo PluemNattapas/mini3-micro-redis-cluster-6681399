@@ -135,4 +135,47 @@ mod tests {
             assert_eq!(r1.owner(&k), r2.owner(&k));
         }
     }
+
+        #[test]
+    fn add_only_moves_keys_to_new_node() {
+        let old = Ring::with_nodes(1, 100, ["a:1", "b:2", "c:3"]);
+        let mut new = old.clone();
+        new.add_node("d:4");
+        let mut moved = 0;
+        for k in keys(20_000) {
+            let (o, n) = (old.owner(&k).unwrap(), new.owner(&k).unwrap());
+            if o != n {
+                assert_eq!(n, "d:4", "a key moved between two old nodes");
+                moved += 1;
+            }
+        }
+        let frac = moved as f64 / 20_000.0;
+        assert!((0.15..0.35).contains(&frac), "moved {frac}, expected ~1/4");
+    }
+
+    #[test]
+    fn remove_only_moves_keys_from_removed_node() {
+        let old = Ring::with_nodes(1, 100, ["a:1", "b:2", "c:3", "d:4"]);
+        let mut new = old.clone();
+        new.remove_node("b:2");
+        for k in keys(20_000) {
+            let (o, n) = (old.owner(&k).unwrap(), new.owner(&k).unwrap());
+            if o != n {
+                assert_eq!(o, "b:2", "a key moved that wasn't on the removed node");
+            }
+        }
+    }
+
+    #[test]
+    fn reasonably_balanced_with_many_vnodes() {
+        let r = Ring::with_nodes(1, 200, ["a:1", "b:2", "c:3"]);
+        let mut counts = std::collections::HashMap::new();
+        for k in keys(30_000) {
+            *counts.entry(r.owner(&k).unwrap().to_string()).or_insert(0) += 1;
+        }
+        for (node, c) in counts {
+            let share = c as f64 / 30_000.0;
+            assert!((0.25..0.42).contains(&share), "{node} has {share}");
+        }
+    }
 }
