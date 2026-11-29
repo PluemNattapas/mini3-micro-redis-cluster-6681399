@@ -9,7 +9,7 @@ fn vnode_hash(addr: &str, i: u32) -> u64 {
     xxh3_64(format!("{addr}#{i}").as_bytes())
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ring {
     epoch: u64,
     vnodes: u32,
