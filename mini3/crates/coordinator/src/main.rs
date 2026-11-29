@@ -7,6 +7,7 @@ use common::{proto, ring::Ring, Frame};
 use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Parser)]
+#[command(about = "Micro-Redis Cluster coordinator")]
 struct Args {
     #[arg(long, default_value_t = 7000)]
     port: u16,
