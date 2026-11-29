@@ -136,7 +136,54 @@ impl Session {
                 None => Frame::error("ERR value is not an integer or out of range"),
             },
             "select" => arity(&name),
+            "get" | "set" | "rpush" | "lpush" | "lrange" | "llen" => {
+                if args.len() < 2 {
+                    return arity(&name);
+                }
+                let key = args[1].clone();
+                self.forward(&key, args).await
+            },
+            "exists" => {
+                if args.len() < 2 {
+                    return arity(&name);
+                }
+                let mut total = 0;
+                for key in &args[1..] {
+                    let cmd = vec![Bytes::from_static(b"EXISTS"), key.clone()];
+                    match self.forward(key, cmd).await {
+                        Frame::Integer(n) => total += n,
+                        other => return other,
+                    }
+                }
+                Frame::Integer(total)
+            },
             _ => Frame::error(format!("ERR unknown command '{name}'")),
+        }
+    }
+
+    async fn forward(&mut self, key: &[u8], args: Vec<Bytes>) -> Frame {
+        let ring = self.shared.ring();
+        let Some(owner) = ring.owner(key) else {
+            return Frame::error("CLUSTERDOWN no storage nodes");
+        };
+        match self.send(owner, args).await {
+            Ok(reply) => reply,
+            Err(e) => Frame::error(format!("ERR node {owner} unreachable: {e}")),
+        }
+    }
+
+    async fn send(&mut self, addr: &str, args: Vec<Bytes>) -> std::io::Result<Frame> {
+        if !self.nodes.contains_key(addr) {
+            let client = Client::connect(addr).await?;
+            self.nodes.insert(addr.to_string(), client);
+        }
+        let client = self.nodes.get_mut(addr).unwrap();
+        match client.command(args).await {
+            Ok(reply) => Ok(reply),
+            Err(e) => {
+                self.nodes.remove(addr);
+                Err(e)
+            }
         }
     }
 }
