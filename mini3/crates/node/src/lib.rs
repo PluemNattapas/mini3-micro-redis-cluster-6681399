@@ -2,5 +2,7 @@ pub mod cmd;
 pub mod db;
 pub mod server;
 pub mod view;
+pub mod node;
 
+pub use node::Node;
 pub use db::Db;

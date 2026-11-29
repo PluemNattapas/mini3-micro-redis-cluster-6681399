@@ -7,11 +7,11 @@ use tokio::net::{TcpListener, TcpStream};
 
 use crate::cmd::Command;
 use common::connection::Connection;
-use crate::db::Db;
+use crate::node::Node;
 use common::resp::Frame;
 
 /// Serve clients on `listener` forever, one task per connection.
-pub async fn run(listener: TcpListener, db: Db) -> io::Result<()> {
+pub async fn run(listener: TcpListener, node: Node) -> io::Result<()> {
     loop {
         let (socket, _) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -23,9 +23,9 @@ pub async fn run(listener: TcpListener, db: Db) -> io::Result<()> {
             }
         };
         let _ = socket.set_nodelay(true);
-        let db = db.clone();
+        let node = node.clone();
         tokio::spawn(async move {
-            if let Err(e) = serve(socket, db).await {
+            if let Err(e) = serve(socket, node).await {
                 if !matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe) {
                     eprintln!("connection error: {e}");
                 }
@@ -35,7 +35,7 @@ pub async fn run(listener: TcpListener, db: Db) -> io::Result<()> {
 }
 
 /// Answer one client's requests, in order, until it hangs up.
-async fn serve(socket: TcpStream, db: Db) -> io::Result<()> {
+async fn serve(socket: TcpStream, node: Node) -> io::Result<()> {
     let mut conn = Connection::new(socket);
     loop {
         let request = match conn.read_request().await {
@@ -55,7 +55,7 @@ async fn serve(socket: TcpStream, db: Db) -> io::Result<()> {
             continue;
         }
         let reply = match Command::parse(request) {
-            Ok(cmd) => cmd.execute(&db),
+            Ok(cmd) => node.run(cmd),
             Err(err) => err,
         };
         conn.write_frame(&reply).await?;
