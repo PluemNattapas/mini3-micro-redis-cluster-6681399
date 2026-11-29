@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use xxhash_rust::xxh3::xxh3_64;
 
 pub fn key_hash(key: &[u8]) -> u64 {
-    todo!()
+    xxh3_64(key)
 }
 
 fn vnode_hash(addr: &str, i: u32) -> u64 {
-    todo!()
+    xxh3_64(format!("{addr}#{i}").as_bytes())
 }
 
 #[derive(Clone, Debug)]
@@ -36,5 +36,21 @@ impl Ring {
 
     pub fn owner(&self, key: &[u8]) -> Option<&str> {
         self.owner_of_hash(key_hash(key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hash_is_xxh3_seed0() {
+        assert_eq!(key_hash(b""), 0x2D06_8005_38D3_94C2);
+    }
+
+    #[test]
+    fn vnode_hashes_differ() {
+        assert_ne!(vnode_hash("a:1", 0), vnode_hash("a:1", 1));
+        assert_ne!(vnode_hash("a:1", 0), vnode_hash("b:2", 0));
     }
 }
