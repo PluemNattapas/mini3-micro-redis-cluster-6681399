@@ -62,6 +62,15 @@ impl Command {
         Ok(cmd)
     }
 
+    pub fn keys(&self) -> Vec<&[u8]> {
+        match self {
+            Command::Get(k) | Command::LLen(k) | Command::Set(k, _) => vec![&k[..]],
+            Command::Push { key, .. } | Command::LRange { key, .. } => vec![&key[..]],
+            Command::Exists(keys) => keys.iter().map(|k| &k[..]).collect(),
+            Command::Ping(_) | Command::Select(_) | Command::DbSize => vec![],
+        }
+    }
+
     /// Run the command and return the reply.
     pub fn execute(self, db: &Db) -> Frame {
         match self {
@@ -179,5 +188,20 @@ mod tests {
         run(&db, &["SET", "a", "2"]); // overwrite: still one key
         assert_eq!(run(&db, &["DBSIZE"]), Frame::Integer(2));
         assert!(is_error(&run(&db, &["DBSIZE", "x"]), "ERR wrong number of arguments"));
+    }
+
+    #[test]
+    fn keys_lists_touched_keys() {
+        let parse = |args: &[&str]| {
+            Command::parse(Frame::Array(args.iter().map(|a| Frame::bulk(a.to_string())).collect()))
+                .unwrap()
+        };
+        assert_eq!(parse(&["GET", "a"]).keys(), vec![&b"a"[..]]);
+        assert_eq!(parse(&["SET", "a", "v"]).keys(), vec![&b"a"[..]]);
+        assert_eq!(parse(&["RPUSH", "l", "x", "y"]).keys(), vec![&b"l"[..]]);
+        assert_eq!(parse(&["LRANGE", "l", "0", "-1"]).keys(), vec![&b"l"[..]]);
+        assert_eq!(parse(&["EXISTS", "a", "b"]).keys(), vec![&b"a"[..], &b"b"[..]]);
+        assert!(parse(&["PING"]).keys().is_empty());
+        assert!(parse(&["DBSIZE"]).keys().is_empty());
     }
 }
