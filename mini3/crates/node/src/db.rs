@@ -118,6 +118,10 @@ impl Db {
         }
     }
 
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
     /// Run `f` with exclusive access to the whole key space.
     ///
     /// This is the escape hatch for anything that has to happen atomically
