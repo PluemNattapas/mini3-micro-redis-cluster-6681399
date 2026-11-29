@@ -19,6 +19,7 @@ pub enum Command {
     Push { key: Bytes, values: Vec<Bytes>, end: End },
     LRange { key: Bytes, start: i64, stop: i64 },
     LLen(Bytes),
+    DbSize,
 }
 
 const WRONGTYPE: &str = "WRONGTYPE Operation against a key holding the wrong kind of value";
@@ -52,9 +53,10 @@ impl Command {
             },
             "lrange" if n == 4 => Command::LRange { key: next(), start: int(&next())?, stop: int(&next())? },
             "llen" if n == 2 => Command::LLen(next()),
-            "ping" | "select" | "get" | "set" | "exists" | "rpush" | "lpush" | "lrange" | "llen" => {
+            "dbsize" if n == 1 => Command::DbSize,
+            "ping" | "select" | "get" | "set" | "exists" | "rpush" | "lpush" | "lrange" | "llen" | "dbsize" => {
                 return Err(Frame::error(format!("ERR wrong number of arguments for '{name}' command")));
-            }
+            },
             _ => return Err(Frame::error(format!("ERR unknown command '{name}'"))),
         };
         Ok(cmd)
@@ -79,6 +81,7 @@ impl Command {
                 Frame::Array(items.into_iter().map(Frame::Bulk).collect())
             }),
             Command::LLen(key) => reply(db.llen(&key), Frame::Integer),
+            Command::DbSize => Frame::Integer(db.len() as i64),
         }
     }
 }
@@ -165,5 +168,16 @@ mod tests {
         run(&db, &["SET", "s", "v"]);
         assert!(is_error(&run(&db, &["RPUSH", "s", "a"]), "WRONGTYPE"));
         assert!(is_error(&run(&db, &[]), "ERR empty command"));
+    }
+
+    #[test]
+    fn dbsize_counts_keys() {
+        let db = Db::new();
+        assert_eq!(run(&db, &["DBSIZE"]), Frame::Integer(0));
+        run(&db, &["SET", "a", "1"]);
+        run(&db, &["RPUSH", "l", "x", "y"]);
+        run(&db, &["SET", "a", "2"]); // overwrite: still one key
+        assert_eq!(run(&db, &["DBSIZE"]), Frame::Integer(2));
+        assert!(is_error(&run(&db, &["DBSIZE", "x"]), "ERR wrong number of arguments"));
     }
 }
