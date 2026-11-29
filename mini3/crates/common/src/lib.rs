@@ -1,6 +1,7 @@
 pub mod client;
 pub mod connection;
 pub mod resp;
+pub mod ring;
 
 pub use client::Client;
 pub use resp::Frame;
