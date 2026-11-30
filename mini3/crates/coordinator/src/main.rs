@@ -29,6 +29,7 @@ struct Args {
 struct State {
     ring: Mutex<Ring>,
     change: tokio::sync::Mutex<()>,
+    progress: Mutex<String>,
 }
 
 #[tokio::main]
@@ -49,6 +50,7 @@ async fn main() -> Result<()> {
     let state = Arc::new(State {
         ring: Mutex::new(ring),
         change: tokio::sync::Mutex::new(()),
+        progress: Mutex::new("idle".into()),
     });
 
     let listener = TcpListener::bind((args.bind.as_str(), args.port)).await?;
@@ -89,11 +91,16 @@ async fn handle(request: Frame, state: &State) -> Frame {
             let ring = state.ring.lock().unwrap().clone();
             proto::ring_to_frame(&ring)
         }
+        ("CLUSTER.PROGRESS", 1) => {
+            let p = state.progress.lock().unwrap().clone();
+            Frame::bulk(p)
+        }
         ("CLUSTER.ADDNODE", 2) | ("CLUSTER.REMOVENODE", 2) => {
             let Frame::Bulk(addr) = &args[1] else {
                 return Frame::error("ERR address must be a bulk string");
             };
             let addr = String::from_utf8_lossy(addr).into_owned();
+            let shown = addr.clone();
             let result = if name == "CLUSTER.ADDNODE" {
                 add_node(state, addr).await
             } else {
@@ -102,7 +109,7 @@ async fn handle(request: Frame, state: &State) -> Frame {
             match result {
                 Ok(()) => Frame::ok(),
                 Err(e) => {
-                    eprintln!("coordinator: {name} failed: {e:#}");
+                    set_progress(state, format!("FAILED: {name} {shown}: {e:#}"));
                     Frame::error(format!("ERR {e:#}"))
                 }
             }
@@ -142,13 +149,14 @@ async fn run_change(state: &State, old: &Ring, new: &Ring, what: &str) -> Result
     let started = Instant::now();
     let epoch = new.epoch();
     let members: BTreeSet<String> = old.nodes().chain(new.nodes()).map(String::from).collect();
-    eprintln!("coordinator: epoch {epoch}: {what}: starting ({} nodes)", members.len());
+    let n = members.len();
 
     *state.ring.lock().unwrap() = new.clone();
 
     let mut by_owner: HashMap<String, Vec<Bytes>> = HashMap::new();
     let mut moved = 0;
-    for m in &members {
+    for (i, m) in members.iter().enumerate() {
+        set_progress(state, format!("epoch {epoch}: {what}: BEGIN {}/{n}", i + 1));
         let mut args = vec![Bytes::from_static(b"CLUSTER.BEGIN")];
         args.extend(proto::ring_to_args(new));
         let entries = match node_command(m, args).await? {
@@ -163,6 +171,7 @@ async fn run_change(state: &State, old: &Ring, new: &Ring, what: &str) -> Result
         }
     }
 
+    set_progress(state, format!("epoch {epoch}: {what}: IMPORT {moved} keys into {} nodes", by_owner.len()));
     for (owner, entries) in by_owner {
         let mut args = vec![Bytes::from_static(b"CLUSTER.IMPORT")];
         args.extend(entries);
@@ -172,18 +181,24 @@ async fn run_change(state: &State, old: &Ring, new: &Ring, what: &str) -> Result
         }
     }
 
-    for m in &members {
+    for (i, m) in members.iter().enumerate() {
+        set_progress(state, format!("epoch {epoch}: {what}: FINISH {}/{n}", i + 1));
         let args = vec![Bytes::from_static(b"CLUSTER.FINISH"), Bytes::from(epoch.to_string())];
         match node_command(m, args).await? {
             Frame::Simple(s) if s == "OK" => {}
             other => bail!("FINISH on {m} failed: {other:?}"),
         }
     }
-    eprintln!(
-        "coordinator: epoch {epoch}: {what}: done, moved {moved} keys in {:?}",
+    set_progress(state, format!(
+        "idle (last: epoch {epoch} {what}, moved {moved} keys in {:?})",
         started.elapsed()
-    );
+    ));
     Ok(())
+}
+
+fn set_progress(state: &State, msg: String) {
+    eprintln!("coordinator: {msg}");
+    *state.progress.lock().unwrap() = msg;
 }
 
 fn bulks(entry: Frame) -> Result<Vec<Bytes>> {

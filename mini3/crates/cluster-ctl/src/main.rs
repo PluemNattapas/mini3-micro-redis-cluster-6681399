@@ -54,6 +54,10 @@ async fn status(coord: &mut Client) -> Result<()> {
     let reply = coord.command(["CLUSTER.RING"]).await?;
     let ring = proto::ring_from_frame(&reply).map_err(anyhow::Error::msg)?;
 
+    match coord.command(["CLUSTER.PROGRESS"]).await? {
+        Frame::Bulk(b) => println!("change:  {}", String::from_utf8_lossy(&b)),
+        other => println!("change:  (unexpected reply {other:?})"),
+    }
     println!("epoch:   {}", ring.epoch());
     println!("vnodes:  {} per node", ring.vnodes());
     println!("nodes:   {}", ring.nodes().count());
