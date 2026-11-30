@@ -4,7 +4,6 @@ use std::io;
 use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
-
 use common::connection::Connection;
 use crate::node::Node;
 use common::resp::Frame;

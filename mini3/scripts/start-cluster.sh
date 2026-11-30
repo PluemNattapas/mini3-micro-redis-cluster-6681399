@@ -24,6 +24,10 @@ wait_port() {
 start() {
   local name=$1 port=$2
   shift 2
+  if nc -z "$HOST" "$port" 2>/dev/null; then
+    echo "port $port is already in use (an old $name still running?)" >&2
+    exit 1
+  fi
   nohup "$@" > "run/$name-$port.log" 2>&1 < /dev/null &
   echo $! > "run/$name-$port.pid"
   wait_port "$port"

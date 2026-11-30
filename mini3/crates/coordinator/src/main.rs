@@ -1,9 +1,11 @@
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{bail, Context, Result};
+use bytes::Bytes;
 use clap::Parser;
 use common::connection::Connection;
-use common::{proto, ring::Ring, Frame};
+use common::{proto, ring::Ring, Client, Frame};
 use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Parser)]
@@ -37,6 +39,10 @@ async fn main() -> Result<()> {
         ring.nodes().count(),
         ring.vnodes()
     );
+    for addr in ring.nodes() {
+        install_ring(addr, &ring).await?;
+        eprintln!("coordinator: configured {addr}");
+    }
     let state = Arc::new(State { ring: Mutex::new(ring) });
 
     let listener = TcpListener::bind((args.bind.as_str(), args.port)).await?;
@@ -75,5 +81,31 @@ fn handle(request: Frame, state: &State) -> Frame {
         ("PING", 1) => Frame::Simple("PONG".into()),
         ("CLUSTER.RING", 1) => proto::ring_to_frame(&state.ring.lock().unwrap()),
         _ => Frame::error(format!("ERR unknown coordinator command '{name}'")),
+    }
+}
+
+async fn node_command(addr: &str, args: Vec<Bytes>) -> Result<Frame> {
+    let mut c = Client::connect(addr)
+        .await
+        .with_context(|| format!("connect to node {addr}"))?;
+    Ok(c.command(args).await?)
+}
+
+fn setring_args(addr: &str, ring: &Ring) -> Vec<Bytes> {
+    let mut args = vec![Bytes::from_static(b"CLUSTER.SETRING"), Bytes::from(addr.to_string())];
+    args.extend(proto::ring_to_args(ring));
+    args
+}
+
+async fn install_ring(addr: &str, ring: &Ring) -> Result<()> {
+    loop {
+        match node_command(addr, setring_args(addr, ring)).await {
+            Ok(Frame::Simple(s)) if s == "OK" => return Ok(()),
+            Ok(other) => bail!("node {addr} refused SETRING: {other:?}"),
+            Err(e) => {
+                eprintln!("coordinator: waiting for node {addr}: {e:#}");
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
     }
 }
