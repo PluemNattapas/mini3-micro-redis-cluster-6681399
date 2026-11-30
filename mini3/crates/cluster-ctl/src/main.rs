@@ -1,6 +1,6 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use common::{proto, Client, Frame};
+use common::{Client, Frame, proto};
 
 #[derive(Parser)]
 #[command(about = "Operator CLI for the Micro-Redis Cluster")]

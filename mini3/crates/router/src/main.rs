@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use bytes::Bytes;
 use clap::Parser;
 use common::connection::Connection;
-use common::{proto, ring::Ring, Client, Frame};
+use common::{Client, Frame, proto, ring::Ring};
 use tokio::net::{TcpListener, TcpStream};
 
 const RETRY_DEADLINE: Duration = Duration::from_secs(25);
@@ -65,7 +65,11 @@ async fn main() -> Result<()> {
     loop {
         match shared.refresh_ring().await {
             Ok(r) => {
-                eprintln!("router: ring epoch {} with {} nodes", r.epoch(), r.nodes().count());
+                eprintln!(
+                    "router: ring epoch {} with {} nodes",
+                    r.epoch(),
+                    r.nodes().count()
+                );
                 break;
             }
             Err(e) => {
@@ -103,13 +107,17 @@ struct Session {
 
 async fn serve(socket: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
     let mut conn = Connection::new(socket);
-    let mut session = Session { shared, nodes: HashMap::new() };
+    let mut session = Session {
+        shared,
+        nodes: HashMap::new(),
+    };
     loop {
         let request = match conn.read_request().await {
             Ok(Some(r)) => r,
             Ok(None) => return Ok(()), // client hung up
             Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
-                conn.write_frame(&Frame::error(format!("ERR Protocol error: {e}"))).await?;
+                conn.write_frame(&Frame::error(format!("ERR Protocol error: {e}")))
+                    .await?;
                 conn.flush().await?;
                 return Ok(());
             }
@@ -150,7 +158,7 @@ impl Session {
                 }
                 let key = args[1].clone();
                 self.forward(&key, args).await
-            },
+            }
             "exists" => {
                 if args.len() < 2 {
                     return arity(&name);
@@ -164,7 +172,7 @@ impl Session {
                     }
                 }
                 Frame::Integer(total)
-            },
+            }
             _ => Frame::error(format!("ERR unknown command '{name}'")),
         }
     }
@@ -189,7 +197,6 @@ impl Session {
             }
         }
     }
-
 
     async fn try_once(&mut self, key: &[u8], args: &[Bytes]) -> Outcome {
         let ring = self.shared.ring();
@@ -221,7 +228,9 @@ impl Session {
 }
 
 fn arity(name: &str) -> Frame {
-    Frame::error(format!("ERR wrong number of arguments for '{name}' command"))
+    Frame::error(format!(
+        "ERR wrong number of arguments for '{name}' command"
+    ))
 }
 
 fn int(arg: &[u8]) -> Option<i64> {
@@ -230,13 +239,17 @@ fn int(arg: &[u8]) -> Option<i64> {
 
 fn into_args(frame: Frame) -> Result<Vec<Bytes>, Frame> {
     let Frame::Array(items) = frame else {
-        return Err(Frame::error("ERR Protocol error: expected an array of bulk strings"));
+        return Err(Frame::error(
+            "ERR Protocol error: expected an array of bulk strings",
+        ));
     };
     items
         .into_iter()
         .map(|item| match item {
             Frame::Bulk(b) => Ok(b),
-            _ => Err(Frame::error("ERR Protocol error: expected an array of bulk strings")),
+            _ => Err(Frame::error(
+                "ERR Protocol error: expected an array of bulk strings",
+            )),
         })
         .collect()
 }

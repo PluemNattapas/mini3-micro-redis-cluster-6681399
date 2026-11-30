@@ -14,7 +14,10 @@ pub struct Node {
 
 impl Node {
     pub fn new(view: View) -> Node {
-        Node { db: Db::new(), view: Arc::new(RwLock::new(view)) }
+        Node {
+            db: Db::new(),
+            view: Arc::new(RwLock::new(view)),
+        }
     }
 
     pub fn standalone() -> Node {

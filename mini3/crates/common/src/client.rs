@@ -18,7 +18,9 @@ impl Client {
     pub async fn connect(addr: impl ToSocketAddrs) -> io::Result<Client> {
         let socket = TcpStream::connect(addr).await?;
         socket.set_nodelay(true)?;
-        Ok(Client { conn: Connection::new(socket) })
+        Ok(Client {
+            conn: Connection::new(socket),
+        })
     }
 
     /// Send a command and wait for its reply. An error reply from the server
@@ -39,7 +41,10 @@ impl Client {
         self.conn.write_frame(&request).await?;
         match self.conn.read_frame().await? {
             Some(reply) => Ok(reply),
-            None => Err(io::Error::new(io::ErrorKind::UnexpectedEof, "server closed the connection")),
+            None => Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "server closed the connection",
+            )),
         }
     }
 }

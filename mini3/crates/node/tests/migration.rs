@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use bytes::Bytes;
-use common::{proto, ring::Ring, Frame};
-use node::{view::View, Node};
+use common::{Frame, proto, ring::Ring};
+use node::{Node, view::View};
 
 const NAMES: [&str; 3] = ["a:1", "b:2", "c:3"];
 
@@ -26,7 +26,12 @@ struct Cluster {
 
 impl Cluster {
     fn new() -> Cluster {
-        Cluster { nodes: NAMES.iter().map(|_| Node::new(View::Unconfigured)).collect() }
+        Cluster {
+            nodes: NAMES
+                .iter()
+                .map(|_| Node::new(View::Unconfigured))
+                .collect(),
+        }
     }
 
     fn node(&self, name: &str) -> &Node {
@@ -41,7 +46,6 @@ impl Cluster {
         }
     }
 
-
     fn readers(&self, key: &str) -> Vec<(&'static str, Frame)> {
         NAMES
             .iter()
@@ -54,7 +58,11 @@ impl Cluster {
     fn assert_no_split_brain(&self, keys: &[String], phase: &str) {
         for k in keys {
             let r = self.readers(k);
-            assert!(r.len() <= 1, "{phase}: {k} served by {:?}", r.iter().map(|x| x.0).collect::<Vec<_>>());
+            assert!(
+                r.len() <= 1,
+                "{phase}: {k} served by {:?}",
+                r.iter().map(|x| x.0).collect::<Vec<_>>()
+            );
         }
     }
 
@@ -68,7 +76,10 @@ impl Cluster {
     fn change(&self, new: &Ring, keys: &[String]) {
         let mut dump = Vec::new();
         for n in NAMES {
-            match self.node(n).handle(internal("CLUSTER.BEGIN", proto::ring_to_args(new))) {
+            match self
+                .node(n)
+                .handle(internal("CLUSTER.BEGIN", proto::ring_to_args(new)))
+            {
                 Frame::Array(entries) => dump.extend(entries),
                 other => panic!("BEGIN on {n}: {other:?}"),
             }
@@ -77,7 +88,9 @@ impl Cluster {
 
         let mut by_owner: HashMap<&str, Vec<Bytes>> = HashMap::new();
         for entry in dump {
-            let Frame::Array(parts) = entry else { panic!("bad dump entry") };
+            let Frame::Array(parts) = entry else {
+                panic!("bad dump entry")
+            };
             let parts: Vec<Bytes> = parts
                 .into_iter()
                 .map(|p| match p {
@@ -96,7 +109,9 @@ impl Cluster {
 
         let epoch = Bytes::from(new.epoch().to_string());
         for n in NAMES {
-            let r = self.node(n).handle(internal("CLUSTER.FINISH", vec![epoch.clone()]));
+            let r = self
+                .node(n)
+                .handle(internal("CLUSTER.FINISH", vec![epoch.clone()]));
             assert_eq!(r, Frame::ok(), "FINISH on {n}");
             self.assert_no_split_brain(keys, "during FINISHes");
         }
@@ -113,14 +128,20 @@ fn add_then_remove_moves_every_key_exactly_once() {
     for n in NAMES {
         let mut args = vec![Bytes::from(n)];
         args.extend(proto::ring_to_args(&r1));
-        assert_eq!(c.node(n).handle(internal("CLUSTER.SETRING", args)), Frame::ok());
+        assert_eq!(
+            c.node(n).handle(internal("CLUSTER.SETRING", args)),
+            Frame::ok()
+        );
     }
 
     let mut expected = HashMap::new();
     for i in 0..300 {
         let k = format!("s{i}");
         let owner = c.node(r1.owner(k.as_bytes()).unwrap());
-        assert_eq!(owner.handle(req(&["SET", &k, &format!("v{i}")])), Frame::ok());
+        assert_eq!(
+            owner.handle(req(&["SET", &k, &format!("v{i}")])),
+            Frame::ok()
+        );
         expected.insert(k, Frame::bulk(format!("v{i}")));
     }
     for i in 0..100 {
@@ -128,7 +149,11 @@ fn add_then_remove_moves_every_key_exactly_once() {
         let owner = c.node(r1.owner(k.as_bytes()).unwrap());
         let r = owner.handle(req(&["RPUSH", &k, "x", "y", &format!("z{i}")]));
         assert_eq!(r, Frame::Integer(3));
-        let items = vec![Frame::bulk("x"), Frame::bulk("y"), Frame::bulk(format!("z{i}"))];
+        let items = vec![
+            Frame::bulk("x"),
+            Frame::bulk("y"),
+            Frame::bulk(format!("z{i}")),
+        ];
         expected.insert(k, Frame::Array(items));
     }
     let keys: Vec<String> = expected.keys().cloned().collect();

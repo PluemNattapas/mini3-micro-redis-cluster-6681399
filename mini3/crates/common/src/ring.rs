@@ -13,39 +13,56 @@ fn vnode_hash(addr: &str, i: u32) -> u64 {
 pub struct Ring {
     epoch: u64,
     vnodes: u32,
-    nodes: BTreeSet<String>, 
+    nodes: BTreeSet<String>,
     points: BTreeMap<u64, String>,
 }
 
 impl Ring {
-    pub fn new(epoch: u64, vnodes: u32) -> Ring { 
-        Ring { epoch, vnodes, nodes: BTreeSet::new(), points: BTreeMap::new() }
+    pub fn new(epoch: u64, vnodes: u32) -> Ring {
+        Ring {
+            epoch,
+            vnodes,
+            nodes: BTreeSet::new(),
+            points: BTreeMap::new(),
+        }
     }
 
     pub fn with_nodes<I, S>(epoch: u64, vnodes: u32, nodes: I) -> Ring
-    where 
-        I: IntoIterator<Item = S>, 
+    where
+        I: IntoIterator<Item = S>,
         S: Into<String>,
     {
         let mut ring = Ring::new(epoch, vnodes);
         for n in nodes {
             ring.add_node(&n.into());
         }
-        ring 
+        ring
     }
 
-    pub fn epoch(&self) -> u64 { self.epoch }
-    pub fn vnodes(&self) -> u32 { self.vnodes }
-    pub fn nodes(&self) -> impl Iterator<Item = &str> { self.nodes.iter().map(|s| s.as_str()) }
-    pub fn len_points(&self) -> usize { self.points.len() }
-    pub fn contains(&self, addr: &str) -> bool { self.nodes.contains(addr) }
+    pub fn epoch(&self) -> u64 {
+        self.epoch
+    }
+    pub fn vnodes(&self) -> u32 {
+        self.vnodes
+    }
+    pub fn nodes(&self) -> impl Iterator<Item = &str> {
+        self.nodes.iter().map(|s| s.as_str())
+    }
+    pub fn len_points(&self) -> usize {
+        self.points.len()
+    }
+    pub fn contains(&self, addr: &str) -> bool {
+        self.nodes.contains(addr)
+    }
 
-    pub fn add_node(&mut self, addr: &str) { 
+    pub fn add_node(&mut self, addr: &str) {
         if !self.nodes.insert(addr.to_string()) {
             return;
         }
         for i in 0..self.vnodes {
-            self.points.entry(vnode_hash(addr, i)).or_insert_with(|| addr.to_string());
+            self.points
+                .entry(vnode_hash(addr, i))
+                .or_insert_with(|| addr.to_string());
         }
     }
 
@@ -102,7 +119,7 @@ mod tests {
         assert_eq!(r.len_points(), 100);
     }
 
-        fn keys(n: usize) -> Vec<Vec<u8>> {
+    fn keys(n: usize) -> Vec<Vec<u8>> {
         (0..n).map(|i| format!("key:{i}").into_bytes()).collect()
     }
 
@@ -136,7 +153,7 @@ mod tests {
         }
     }
 
-        #[test]
+    #[test]
     fn add_only_moves_keys_to_new_node() {
         let old = Ring::with_nodes(1, 100, ["a:1", "b:2", "c:3"]);
         let mut new = old.clone();

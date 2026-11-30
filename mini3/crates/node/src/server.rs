@@ -3,10 +3,10 @@
 use std::io;
 use std::time::Duration;
 
-use tokio::net::{TcpListener, TcpStream};
-use common::connection::Connection;
 use crate::node::Node;
+use common::connection::Connection;
 use common::resp::Frame;
+use tokio::net::{TcpListener, TcpStream};
 
 /// Serve clients on `listener` forever, one task per connection.
 pub async fn run(listener: TcpListener, node: Node) -> io::Result<()> {
@@ -24,7 +24,10 @@ pub async fn run(listener: TcpListener, node: Node) -> io::Result<()> {
         let node = node.clone();
         tokio::spawn(async move {
             if let Err(e) = serve(socket, node).await {
-                if !matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe) {
+                if !matches!(
+                    e.kind(),
+                    io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe
+                ) {
                     eprintln!("connection error: {e}");
                 }
             }
@@ -42,7 +45,8 @@ async fn serve(socket: TcpStream, node: Node) -> io::Result<()> {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                 // Like Redis: report the protocol error, then hang up, since
                 // we can't tell where the next request starts.
-                conn.write_frame(&Frame::error(format!("ERR Protocol error: {e}"))).await?;
+                conn.write_frame(&Frame::error(format!("ERR Protocol error: {e}")))
+                    .await?;
                 conn.flush().await?;
                 return Ok(());
             }

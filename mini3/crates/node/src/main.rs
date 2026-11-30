@@ -1,5 +1,5 @@
 use clap::Parser;
-use node::{server, view::View, Node};
+use node::{Node, server, view::View};
 use tokio::net::TcpListener;
 
 /// A small Redis-compatible server.
@@ -23,7 +23,11 @@ async fn main() -> std::io::Result<()> {
     let args = Args::parse();
     let listener = TcpListener::bind((args.bind.as_str(), args.port)).await?;
     eprintln!("micro-redis listening on {}", listener.local_addr()?);
-    let node = if args.standalone { Node::standalone() } else { Node::new(View::Unconfigured) };
+    let node = if args.standalone {
+        Node::standalone()
+    } else {
+        Node::new(View::Unconfigured)
+    };
     tokio::select! {
         result = server::run(listener, node) => result,
         _ = tokio::signal::ctrl_c() => {

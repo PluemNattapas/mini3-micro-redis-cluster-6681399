@@ -15,7 +15,11 @@ pub fn ring_from_frame(frame: &Frame) -> Result<Ring, String> {
         return Err(format!("expected a ring array, got {frame:?}"));
     };
     match items.as_slice() {
-        [Frame::Integer(epoch), Frame::Integer(vnodes), Frame::Array(nodes)] => {
+        [
+            Frame::Integer(epoch),
+            Frame::Integer(vnodes),
+            Frame::Array(nodes),
+        ] => {
             let mut addrs = Vec::with_capacity(nodes.len());
             for n in nodes {
                 let Frame::Bulk(b) = n else {

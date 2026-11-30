@@ -18,7 +18,6 @@ pub fn encode_entry(key: &Bytes, value: &Value) -> Vec<Bytes> {
     out
 }
 
-
 pub fn decode_entries(args: &[Bytes]) -> Result<Vec<(Bytes, Value)>, String> {
     let mut out = Vec::new();
     let mut rest = args;
@@ -49,7 +48,12 @@ pub fn decode_entries(args: &[Bytes]) -> Result<Vec<(Bytes, Value)>, String> {
                 out.push((key.clone(), Value::List(items.iter().cloned().collect())));
                 rest = tail;
             }
-            other => return Err(format!("unknown entry type {:?}", String::from_utf8_lossy(other))),
+            other => {
+                return Err(format!(
+                    "unknown entry type {:?}",
+                    String::from_utf8_lossy(other)
+                ));
+            }
         }
     }
     Ok(out)
@@ -71,7 +75,10 @@ mod tests {
             (b("l1"), Value::List(["a", "S", "3"].map(b).into())),
             (b("empty"), Value::Str(b(""))),
         ];
-        let flat: Vec<Bytes> = entries.iter().flat_map(|(k, v)| encode_entry(k, v)).collect();
+        let flat: Vec<Bytes> = entries
+            .iter()
+            .flat_map(|(k, v)| encode_entry(k, v))
+            .collect();
         assert_eq!(decode_entries(&flat).unwrap(), entries);
     }
 

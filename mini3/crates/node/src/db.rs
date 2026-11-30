@@ -47,7 +47,9 @@ impl Db {
         // A panic while holding the lock can't leave the map half-updated in
         // a way that matters here, so we keep going rather than poisoning
         // every later request.
-        self.data.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.data
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn get(&self, key: &[u8]) -> Result<Option<Bytes>, WrongType> {
@@ -102,12 +104,23 @@ impl Db {
             Some(Value::Str(_)) => return Err(WrongType),
         };
         let len = list.len() as i64;
-        let start = if start < 0 { (start + len).max(0) } else { start };
-        let stop = if stop < 0 { stop + len } else { stop.min(len - 1) };
+        let start = if start < 0 {
+            (start + len).max(0)
+        } else {
+            start
+        };
+        let stop = if stop < 0 {
+            stop + len
+        } else {
+            stop.min(len - 1)
+        };
         if start > stop || start >= len {
             return Ok(vec![]);
         }
-        Ok(list.range(start as usize..=stop as usize).cloned().collect())
+        Ok(list
+            .range(start as usize..=stop as usize)
+            .cloned()
+            .collect())
     }
 
     pub fn llen(&self, key: &[u8]) -> Result<i64, WrongType> {

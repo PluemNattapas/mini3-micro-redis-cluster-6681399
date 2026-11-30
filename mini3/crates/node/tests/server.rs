@@ -2,8 +2,8 @@
 
 use std::net::SocketAddr;
 
-use node::{server, Node};
 use common::{Client, Frame};
+use node::{Node, server};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -21,14 +21,28 @@ fn bulks(items: &[&str]) -> Frame {
 #[tokio::test]
 async fn basic_commands() {
     let mut c = Client::connect(start().await).await.unwrap();
-    assert_eq!(c.command(["PING"]).await.unwrap(), Frame::Simple("PONG".into()));
+    assert_eq!(
+        c.command(["PING"]).await.unwrap(),
+        Frame::Simple("PONG".into())
+    );
     assert_eq!(c.command(["GET", "k"]).await.unwrap(), Frame::Null);
     assert_eq!(c.command(["SET", "k", "v"]).await.unwrap(), Frame::ok());
     assert_eq!(c.command(["GET", "k"]).await.unwrap(), Frame::bulk("v"));
-    assert_eq!(c.command(["RPUSH", "l", "a", "b"]).await.unwrap(), Frame::Integer(2));
-    assert_eq!(c.command(["LRANGE", "l", "0", "-1"]).await.unwrap(), bulks(&["a", "b"]));
-    assert_eq!(c.command(["EXISTS", "k", "l", "x"]).await.unwrap(), Frame::Integer(2));
-    assert!(matches!(c.command(["GET", "l"]).await.unwrap(), Frame::Error(e) if e.starts_with("WRONGTYPE")));
+    assert_eq!(
+        c.command(["RPUSH", "l", "a", "b"]).await.unwrap(),
+        Frame::Integer(2)
+    );
+    assert_eq!(
+        c.command(["LRANGE", "l", "0", "-1"]).await.unwrap(),
+        bulks(&["a", "b"])
+    );
+    assert_eq!(
+        c.command(["EXISTS", "k", "l", "x"]).await.unwrap(),
+        Frame::Integer(2)
+    );
+    assert!(
+        matches!(c.command(["GET", "l"]).await.unwrap(), Frame::Error(e) if e.starts_with("WRONGTYPE"))
+    );
 }
 
 #[tokio::test]
@@ -37,7 +51,10 @@ async fn clients_share_one_key_space() {
     let mut a = Client::connect(addr).await.unwrap();
     let mut b = Client::connect(addr).await.unwrap();
     a.command(["SET", "shared", "from a"]).await.unwrap();
-    assert_eq!(b.command(["GET", "shared"]).await.unwrap(), Frame::bulk("from a"));
+    assert_eq!(
+        b.command(["GET", "shared"]).await.unwrap(),
+        Frame::bulk("from a")
+    );
 }
 
 /// Many clients push to one list at once. Nothing may be lost, and each
@@ -53,7 +70,9 @@ async fn concurrent_pushes() {
             tokio::spawn(async move {
                 let mut client = Client::connect(addr).await.unwrap();
                 for i in 0..PUSHES {
-                    let reply = client.command(["RPUSH".to_string(), "log".into(), format!("{c}:{i}")]).await;
+                    let reply = client
+                        .command(["RPUSH".to_string(), "log".into(), format!("{c}:{i}")])
+                        .await;
                     assert!(matches!(reply.unwrap(), Frame::Integer(_)));
                 }
             })
@@ -64,13 +83,18 @@ async fn concurrent_pushes() {
     }
 
     let mut client = Client::connect(addr).await.unwrap();
-    assert_eq!(client.command(["LLEN", "log"]).await.unwrap(), Frame::Integer((CLIENTS * PUSHES) as i64));
+    assert_eq!(
+        client.command(["LLEN", "log"]).await.unwrap(),
+        Frame::Integer((CLIENTS * PUSHES) as i64)
+    );
     let Frame::Array(items) = client.command(["LRANGE", "log", "0", "-1"]).await.unwrap() else {
         panic!("LRANGE should return an array");
     };
     let mut next = vec![0; CLIENTS];
     for item in items {
-        let Frame::Bulk(item) = item else { panic!("expected bulk strings") };
+        let Frame::Bulk(item) = item else {
+            panic!("expected bulk strings")
+        };
         let (c, i) = std::str::from_utf8(&item).unwrap().split_once(':').unwrap();
         let (c, i): (usize, usize) = (c.parse().unwrap(), i.parse().unwrap());
         assert_eq!(i, next[c], "client {c}'s pushes are out of order");
@@ -98,7 +122,11 @@ async fn protocol_errors_close_the_connection() {
     socket.write_all(b"*1\r\n$abc\r\n").await.unwrap();
     let mut reply = Vec::new();
     socket.read_to_end(&mut reply).await.unwrap();
-    assert!(reply.starts_with(b"-ERR Protocol error"), "{:?}", String::from_utf8_lossy(&reply));
+    assert!(
+        reply.starts_with(b"-ERR Protocol error"),
+        "{:?}",
+        String::from_utf8_lossy(&reply)
+    );
 }
 
 /// The `redis` crate (what students used in Mini 1) works out of the box,
@@ -109,15 +137,40 @@ async fn works_with_the_redis_crate() {
     let client = redis::Client::open(format!("redis://{addr}/0")).unwrap();
     let mut con = client.get_multiplexed_async_connection().await.unwrap();
 
-    let _: () = redis::cmd("SET").arg("k").arg("v").query_async(&mut con).await.unwrap();
-    let v: String = redis::cmd("GET").arg("k").query_async(&mut con).await.unwrap();
+    let _: () = redis::cmd("SET")
+        .arg("k")
+        .arg("v")
+        .query_async(&mut con)
+        .await
+        .unwrap();
+    let v: String = redis::cmd("GET")
+        .arg("k")
+        .query_async(&mut con)
+        .await
+        .unwrap();
     assert_eq!(v, "v");
 
-    let n: i64 = redis::cmd("LPUSH").arg("l").arg("a").arg("b").query_async(&mut con).await.unwrap();
+    let n: i64 = redis::cmd("LPUSH")
+        .arg("l")
+        .arg("a")
+        .arg("b")
+        .query_async(&mut con)
+        .await
+        .unwrap();
     assert_eq!(n, 2);
-    let items: Vec<String> = redis::cmd("LRANGE").arg("l").arg(0).arg(-1).query_async(&mut con).await.unwrap();
+    let items: Vec<String> = redis::cmd("LRANGE")
+        .arg("l")
+        .arg(0)
+        .arg(-1)
+        .query_async(&mut con)
+        .await
+        .unwrap();
     assert_eq!(items, ["b", "a"]);
 
-    let missing: Option<String> = redis::cmd("GET").arg("nope").query_async(&mut con).await.unwrap();
+    let missing: Option<String> = redis::cmd("GET")
+        .arg("nope")
+        .query_async(&mut con)
+        .await
+        .unwrap();
     assert_eq!(missing, None);
 }

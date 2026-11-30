@@ -1,8 +1,8 @@
 pub mod client;
 pub mod connection;
+pub mod proto;
 pub mod resp;
 pub mod ring;
-pub mod proto;
 
 pub use client::Client;
 pub use resp::Frame;

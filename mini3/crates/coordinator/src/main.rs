@@ -1,13 +1,13 @@
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use bytes::Bytes;
 use clap::Parser;
 use common::connection::Connection;
-use common::{proto, ring::Ring, Client, Frame};
+use common::{Client, Frame, proto, ring::Ring};
 use tokio::net::{TcpListener, TcpStream};
 
 #[derive(Parser)]
@@ -124,7 +124,11 @@ async fn add_node(state: &State, addr: String) -> Result<()> {
     if old.contains(&addr) {
         bail!("{addr} is already a member");
     }
-    let new = Ring::with_nodes(old.epoch() + 1, old.vnodes(), old.nodes().chain([addr.as_str()]));
+    let new = Ring::with_nodes(
+        old.epoch() + 1,
+        old.vnodes(),
+        old.nodes().chain([addr.as_str()]),
+    );
     match node_command(&addr, setring_args(&addr, &old)).await? {
         Frame::Simple(s) if s == "OK" => {}
         other => bail!("{addr} refused SETRING: {other:?}"),
@@ -141,7 +145,11 @@ async fn remove_node(state: &State, addr: String) -> Result<()> {
     if old.nodes().count() == 1 {
         bail!("can't remove the last node");
     }
-    let new = Ring::with_nodes(old.epoch() + 1, old.vnodes(), old.nodes().filter(|n| *n != addr));
+    let new = Ring::with_nodes(
+        old.epoch() + 1,
+        old.vnodes(),
+        old.nodes().filter(|n| *n != addr),
+    );
     run_change(state, &old, &new, &format!("remove {addr}")).await
 }
 
@@ -171,7 +179,13 @@ async fn run_change(state: &State, old: &Ring, new: &Ring, what: &str) -> Result
         }
     }
 
-    set_progress(state, format!("epoch {epoch}: {what}: IMPORT {moved} keys into {} nodes", by_owner.len()));
+    set_progress(
+        state,
+        format!(
+            "epoch {epoch}: {what}: IMPORT {moved} keys into {} nodes",
+            by_owner.len()
+        ),
+    );
     for (owner, entries) in by_owner {
         let mut args = vec![Bytes::from_static(b"CLUSTER.IMPORT")];
         args.extend(entries);
@@ -182,17 +196,26 @@ async fn run_change(state: &State, old: &Ring, new: &Ring, what: &str) -> Result
     }
 
     for (i, m) in members.iter().enumerate() {
-        set_progress(state, format!("epoch {epoch}: {what}: FINISH {}/{n}", i + 1));
-        let args = vec![Bytes::from_static(b"CLUSTER.FINISH"), Bytes::from(epoch.to_string())];
+        set_progress(
+            state,
+            format!("epoch {epoch}: {what}: FINISH {}/{n}", i + 1),
+        );
+        let args = vec![
+            Bytes::from_static(b"CLUSTER.FINISH"),
+            Bytes::from(epoch.to_string()),
+        ];
         match node_command(m, args).await? {
             Frame::Simple(s) if s == "OK" => {}
             other => bail!("FINISH on {m} failed: {other:?}"),
         }
     }
-    set_progress(state, format!(
-        "idle (last: epoch {epoch} {what}, moved {moved} keys in {:?})",
-        started.elapsed()
-    ));
+    set_progress(
+        state,
+        format!(
+            "idle (last: epoch {epoch} {what}, moved {moved} keys in {:?})",
+            started.elapsed()
+        ),
+    );
     Ok(())
 }
 
@@ -223,7 +246,10 @@ async fn node_command(addr: &str, args: Vec<Bytes>) -> Result<Frame> {
 }
 
 fn setring_args(addr: &str, ring: &Ring) -> Vec<Bytes> {
-    let mut args = vec![Bytes::from_static(b"CLUSTER.SETRING"), Bytes::from(addr.to_string())];
+    let mut args = vec![
+        Bytes::from_static(b"CLUSTER.SETRING"),
+        Bytes::from(addr.to_string()),
+    ];
     args.extend(proto::ring_to_args(ring));
     args
 }

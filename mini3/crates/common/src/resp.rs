@@ -72,7 +72,10 @@ impl Frame {
 /// Simple strings and errors can't contain CR or LF, so we replace them.
 fn line(out: &mut Vec<u8>, prefix: u8, s: &str) {
     out.push(prefix);
-    out.extend(s.bytes().map(|b| if b == b'\r' || b == b'\n' { b' ' } else { b }));
+    out.extend(
+        s.bytes()
+            .map(|b| if b == b'\r' || b == b'\n' { b' ' } else { b }),
+    );
     out.extend_from_slice(b"\r\n");
 }
 
@@ -238,9 +241,14 @@ mod tests {
 
     #[test]
     fn incomplete_at_every_prefix() {
-        let bytes = Frame::Array(vec![Frame::bulk("SET"), Frame::bulk("k"), Frame::bulk("v")]).to_bytes();
+        let bytes =
+            Frame::Array(vec![Frame::bulk("SET"), Frame::bulk("k"), Frame::bulk("v")]).to_bytes();
         for cut in 0..bytes.len() {
-            assert_eq!(parse(&bytes[..cut]), Err(ParseError::Incomplete), "cut at {cut}");
+            assert_eq!(
+                parse(&bytes[..cut]),
+                Err(ParseError::Incomplete),
+                "cut at {cut}"
+            );
         }
     }
 
@@ -256,9 +264,15 @@ mod tests {
     fn inline_requests() {
         assert_eq!(
             parse_request(b"SET  k v\r\nGET k\r\n"),
-            Ok((Frame::Array(vec![Frame::bulk("SET"), Frame::bulk("k"), Frame::bulk("v")]), 10))
+            Ok((
+                Frame::Array(vec![Frame::bulk("SET"), Frame::bulk("k"), Frame::bulk("v")]),
+                10
+            ))
         );
-        assert_eq!(parse_request(b"PING\n"), Ok((Frame::Array(vec![Frame::bulk("PING")]), 5)));
+        assert_eq!(
+            parse_request(b"PING\n"),
+            Ok((Frame::Array(vec![Frame::bulk("PING")]), 5))
+        );
         assert_eq!(parse_request(b"PIN"), Err(ParseError::Incomplete));
     }
 
@@ -267,7 +281,10 @@ mod tests {
         assert!(matches!(parse(b"?\r\n"), Err(ParseError::Protocol(_))));
         assert!(matches!(parse(b":abc\r\n"), Err(ParseError::Protocol(_))));
         assert!(matches!(parse(b"$-5\r\n"), Err(ParseError::Protocol(_))));
-        assert!(matches!(parse(b"$3\r\nabcXY"), Err(ParseError::Protocol(_))));
+        assert!(matches!(
+            parse(b"$3\r\nabcXY"),
+            Err(ParseError::Protocol(_))
+        ));
     }
 
     #[test]

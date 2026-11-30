@@ -4,7 +4,11 @@ use common::ring::Ring;
 pub enum View {
     Unconfigured,
     Standalone,
-    Member { me: String, ring: Ring, prev: Option<Ring> },
+    Member {
+        me: String,
+        ring: Ring,
+        prev: Option<Ring>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +52,11 @@ mod tests {
     }
 
     fn member(me: &str, ring: &Ring, prev: Option<&Ring>) -> View {
-        View::Member { me: me.into(), ring: ring.clone(), prev: prev.cloned() }
+        View::Member {
+            me: me.into(),
+            ring: ring.clone(),
+            prev: prev.cloned(),
+        }
     }
 
     #[test]
@@ -97,6 +105,9 @@ mod tests {
                 _ => assert_eq!(loser.decide(&k), Decision::WrongNode(2)),
             }
         }
-        assert!(incoming > 0 && kept > 0 && given > 0, "test didn't exercise every row");
+        assert!(
+            incoming > 0 && kept > 0 && given > 0,
+            "test didn't exercise every row"
+        );
     }
 }

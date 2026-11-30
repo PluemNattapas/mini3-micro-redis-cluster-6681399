@@ -16,8 +16,16 @@ pub enum Command {
     Get(Bytes),
     Set(Bytes, Bytes),
     Exists(Vec<Bytes>),
-    Push { key: Bytes, values: Vec<Bytes>, end: End },
-    LRange { key: Bytes, start: i64, stop: i64 },
+    Push {
+        key: Bytes,
+        values: Vec<Bytes>,
+        end: End,
+    },
+    LRange {
+        key: Bytes,
+        start: i64,
+        stop: i64,
+    },
     LLen(Bytes),
     DbSize,
 }
@@ -49,14 +57,25 @@ impl Command {
             "rpush" | "lpush" if n >= 3 => Command::Push {
                 key: next(),
                 values: args.collect(),
-                end: if name == "lpush" { End::Left } else { End::Right },
+                end: if name == "lpush" {
+                    End::Left
+                } else {
+                    End::Right
+                },
             },
-            "lrange" if n == 4 => Command::LRange { key: next(), start: int(&next())?, stop: int(&next())? },
+            "lrange" if n == 4 => Command::LRange {
+                key: next(),
+                start: int(&next())?,
+                stop: int(&next())?,
+            },
             "llen" if n == 2 => Command::LLen(next()),
             "dbsize" if n == 1 => Command::DbSize,
-            "ping" | "select" | "get" | "set" | "exists" | "rpush" | "lpush" | "lrange" | "llen" | "dbsize" => {
-                return Err(Frame::error(format!("ERR wrong number of arguments for '{name}' command")));
-            },
+            "ping" | "select" | "get" | "set" | "exists" | "rpush" | "lpush" | "lrange"
+            | "llen" | "dbsize" => {
+                return Err(Frame::error(format!(
+                    "ERR wrong number of arguments for '{name}' command"
+                )));
+            }
             _ => return Err(Frame::error(format!("ERR unknown command '{name}'"))),
         };
         Ok(cmd)
@@ -102,13 +121,17 @@ fn reply<T>(result: Result<T, WrongType>, ok: impl FnOnce(T) -> Frame) -> Frame 
 /// A request must be an array of bulk strings.
 fn into_args(frame: Frame) -> Result<Vec<Bytes>, Frame> {
     let Frame::Array(items) = frame else {
-        return Err(Frame::error("ERR Protocol error: expected an array of bulk strings"));
+        return Err(Frame::error(
+            "ERR Protocol error: expected an array of bulk strings",
+        ));
     };
     items
         .into_iter()
         .map(|item| match item {
             Frame::Bulk(b) => Ok(b),
-            _ => Err(Frame::error("ERR Protocol error: expected an array of bulk strings")),
+            _ => Err(Frame::error(
+                "ERR Protocol error: expected an array of bulk strings",
+            )),
         })
         .collect()
 }
@@ -150,7 +173,10 @@ mod tests {
         assert_eq!(run(&db, &["PING", "hi"]), Frame::bulk("hi"));
         assert_eq!(run(&db, &["SELECT", "0"]), Frame::ok());
         assert!(is_error(&run(&db, &["SELECT", "1"]), "ERR DB index"));
-        assert!(is_error(&run(&db, &["SELECT", "x"]), "ERR value is not an integer"));
+        assert!(is_error(
+            &run(&db, &["SELECT", "x"]),
+            "ERR value is not an integer"
+        ));
     }
 
     #[test]
@@ -170,10 +196,22 @@ mod tests {
     fn errors() {
         let db = Db::new();
         assert_eq!(run(&db, &["GET", "missing"]), Frame::Null);
-        assert!(is_error(&run(&db, &["GET"]), "ERR wrong number of arguments for 'get'"));
-        assert!(is_error(&run(&db, &["SET", "k", "v", "EX", "10"]), "ERR syntax error"));
-        assert!(is_error(&run(&db, &["BLPOP", "l", "0"]), "ERR unknown command 'blpop'"));
-        assert!(is_error(&run(&db, &["LRANGE", "l", "0", "x"]), "ERR value is not an integer"));
+        assert!(is_error(
+            &run(&db, &["GET"]),
+            "ERR wrong number of arguments for 'get'"
+        ));
+        assert!(is_error(
+            &run(&db, &["SET", "k", "v", "EX", "10"]),
+            "ERR syntax error"
+        ));
+        assert!(is_error(
+            &run(&db, &["BLPOP", "l", "0"]),
+            "ERR unknown command 'blpop'"
+        ));
+        assert!(is_error(
+            &run(&db, &["LRANGE", "l", "0", "x"]),
+            "ERR value is not an integer"
+        ));
         run(&db, &["SET", "s", "v"]);
         assert!(is_error(&run(&db, &["RPUSH", "s", "a"]), "WRONGTYPE"));
         assert!(is_error(&run(&db, &[]), "ERR empty command"));
@@ -187,20 +225,28 @@ mod tests {
         run(&db, &["RPUSH", "l", "x", "y"]);
         run(&db, &["SET", "a", "2"]); // overwrite: still one key
         assert_eq!(run(&db, &["DBSIZE"]), Frame::Integer(2));
-        assert!(is_error(&run(&db, &["DBSIZE", "x"]), "ERR wrong number of arguments"));
+        assert!(is_error(
+            &run(&db, &["DBSIZE", "x"]),
+            "ERR wrong number of arguments"
+        ));
     }
 
     #[test]
     fn keys_lists_touched_keys() {
         let parse = |args: &[&str]| {
-            Command::parse(Frame::Array(args.iter().map(|a| Frame::bulk(a.to_string())).collect()))
-                .unwrap()
+            Command::parse(Frame::Array(
+                args.iter().map(|a| Frame::bulk(a.to_string())).collect(),
+            ))
+            .unwrap()
         };
         assert_eq!(parse(&["GET", "a"]).keys(), vec![&b"a"[..]]);
         assert_eq!(parse(&["SET", "a", "v"]).keys(), vec![&b"a"[..]]);
         assert_eq!(parse(&["RPUSH", "l", "x", "y"]).keys(), vec![&b"l"[..]]);
         assert_eq!(parse(&["LRANGE", "l", "0", "-1"]).keys(), vec![&b"l"[..]]);
-        assert_eq!(parse(&["EXISTS", "a", "b"]).keys(), vec![&b"a"[..], &b"b"[..]]);
+        assert_eq!(
+            parse(&["EXISTS", "a", "b"]).keys(),
+            vec![&b"a"[..], &b"b"[..]]
+        );
         assert!(parse(&["PING"]).keys().is_empty());
         assert!(parse(&["DBSIZE"]).keys().is_empty());
     }

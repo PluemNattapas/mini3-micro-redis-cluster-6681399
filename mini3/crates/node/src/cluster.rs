@@ -1,13 +1,17 @@
 use bytes::Bytes;
-use common::{proto, Frame};
+use common::{Frame, proto};
 
+use crate::migrate::{decode_entries, encode_entry};
 use crate::node::Node;
 use crate::view::View;
-use crate::migrate::{decode_entries, encode_entry};
 
 pub fn cluster_args(request: &Frame) -> Option<Vec<Bytes>> {
-    let Frame::Array(items) = request else { return None };
-    let Some(Frame::Bulk(name)) = items.first() else { return None };
+    let Frame::Array(items) = request else {
+        return None;
+    };
+    let Some(Frame::Bulk(name)) = items.first() else {
+        return None;
+    };
     if !name.to_ascii_uppercase().starts_with(b"CLUSTER.") {
         return None;
     }
@@ -52,12 +56,18 @@ impl Node {
             ));
         }
         let stranded = self.db.with_data(|data| {
-            data.keys().filter(|k| ring.owner(k) != Some(me.as_str())).count()
+            data.keys()
+                .filter(|k| ring.owner(k) != Some(me.as_str()))
+                .count()
         });
         if stranded > 0 {
             return Frame::error(format!("ERR SETRING would strand {stranded} keys"));
         }
-        *view = View::Member { me, ring, prev: None };
+        *view = View::Member {
+            me,
+            ring,
+            prev: None,
+        };
         Frame::ok()
     }
 
@@ -120,10 +130,18 @@ impl Node {
             Err(e) => return Frame::error(format!("ERR {e}")),
         };
         let view = self.view.read().unwrap_or_else(|p| p.into_inner());
-        let View::Member { me, ring, prev: Some(_) } = &*view else {
+        let View::Member {
+            me,
+            ring,
+            prev: Some(_),
+        } = &*view
+        else {
             return Frame::error("ERR IMPORT outside a change");
         };
-        if let Some((k, _)) = entries.iter().find(|(k, _)| ring.owner(k) != Some(me.as_str())) {
+        if let Some((k, _)) = entries
+            .iter()
+            .find(|(k, _)| ring.owner(k) != Some(me.as_str()))
+        {
             return Frame::error(format!(
                 "ERR IMPORT of key {:?} this node doesn't own",
                 String::from_utf8_lossy(k)
@@ -146,7 +164,10 @@ impl Node {
         let [epoch] = args else {
             return Frame::error("ERR usage: CLUSTER.FINISH <epoch>");
         };
-        let Some(epoch) = std::str::from_utf8(epoch).ok().and_then(|s| s.parse::<u64>().ok()) else {
+        let Some(epoch) = std::str::from_utf8(epoch)
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+        else {
             return Frame::error("ERR bad epoch");
         };
         let mut view = self.view.write().unwrap_or_else(|p| p.into_inner());
@@ -212,7 +233,9 @@ mod tests {
             node.handle(req(&["SET", &format!("k{i}"), "v"]));
         }
         let r = node.handle(req(&["CLUSTER.BEGIN", "2", "50", "a:1", "b:2"]));
-        let Frame::Array(dump) = r else { panic!("expected a dump, got {r:?}") };
+        let Frame::Array(dump) = r else {
+            panic!("expected a dump, got {r:?}")
+        };
 
         let new = Ring::with_nodes(2, 50, ["a:1", "b:2"]);
         let leaving = (0..200)
@@ -236,11 +259,23 @@ mod tests {
     #[test]
     fn begin_checks_epoch_and_state() {
         let node = Node::new(View::Unconfigured);
-        assert!(is_err(&node.handle(req(&["CLUSTER.BEGIN", "2", "10", "a:1"])), "ERR BEGIN on a node"));
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.BEGIN", "2", "10", "a:1"])),
+            "ERR BEGIN on a node"
+        ));
         node.handle(req(&["CLUSTER.SETRING", "a:1", "1", "10", "a:1"]));
-        assert!(is_err(&node.handle(req(&["CLUSTER.BEGIN", "1", "10", "a:1"])), "ERR stale ring"));
-        assert!(matches!(node.handle(req(&["CLUSTER.BEGIN", "2", "10", "a:1"])), Frame::Array(_)));
-        assert!(is_err(&node.handle(req(&["CLUSTER.BEGIN", "3", "10", "a:1"])), "ERR a change is already"));
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.BEGIN", "1", "10", "a:1"])),
+            "ERR stale ring"
+        ));
+        assert!(matches!(
+            node.handle(req(&["CLUSTER.BEGIN", "2", "10", "a:1"])),
+            Frame::Array(_)
+        ));
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.BEGIN", "3", "10", "a:1"])),
+            "ERR a change is already"
+        ));
     }
 
     fn key_owned_by(ring: &Ring, node: &str) -> String {
@@ -257,15 +292,27 @@ mod tests {
         let new = Ring::with_nodes(2, 50, ["a:1", "b:2"]);
         let k = key_owned_by(&new, "b:2");
 
-        assert!(is_err(&node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v"])), "ERR IMPORT outside"));
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v"])),
+            "ERR IMPORT outside"
+        ));
         node.handle(req(&["CLUSTER.BEGIN", "2", "50", "a:1", "b:2"]));
         assert!(is_err(&node.handle(req(&["GET", &k])), "TRYAGAIN"));
 
-        assert_eq!(node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v"])), Frame::Integer(1));
-        assert!(is_err(&node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v2"])), "ERR IMPORT would overwrite"));
+        assert_eq!(
+            node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v"])),
+            Frame::Integer(1)
+        );
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.IMPORT", &k, "S", "v2"])),
+            "ERR IMPORT would overwrite"
+        ));
         assert!(is_err(&node.handle(req(&["GET", &k])), "TRYAGAIN"));
 
-        assert!(is_err(&node.handle(req(&["CLUSTER.FINISH", "1"])), "ERR FINISH for epoch"));
+        assert!(is_err(
+            &node.handle(req(&["CLUSTER.FINISH", "1"])),
+            "ERR FINISH for epoch"
+        ));
         assert_eq!(node.handle(req(&["CLUSTER.FINISH", "2"])), Frame::ok());
         assert_eq!(node.handle(req(&["GET", &k])), Frame::bulk("v"));
         assert_eq!(node.handle(req(&["CLUSTER.FINISH", "2"])), Frame::ok());
