@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::cmd::Command;
 use common::connection::Connection;
 use crate::node::Node;
 use common::resp::Frame;
@@ -54,10 +53,7 @@ async fn serve(socket: TcpStream, node: Node) -> io::Result<()> {
         if request == Frame::Array(vec![]) {
             continue;
         }
-        let reply = match Command::parse(request) {
-            Ok(cmd) => node.run(cmd),
-            Err(err) => err,
-        };
+        let reply = node.handle(request);
         conn.write_frame(&reply).await?;
     }
 }

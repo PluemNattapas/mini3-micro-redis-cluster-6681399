@@ -21,6 +21,16 @@ impl Node {
         Node::new(View::Standalone)
     }
 
+    pub fn handle(&self, request: Frame) -> Frame {
+        if let Some(args) = crate::cluster::cluster_args(&request) {
+            return self.cluster(args);
+        }
+        match Command::parse(request) {
+            Ok(cmd) => self.run(cmd),
+            Err(err) => err,
+        }
+    }
+
     pub fn run(&self, cmd: Command) -> Frame {
         let view = self.view.read().unwrap_or_else(|p| p.into_inner());
         for key in cmd.keys() {
