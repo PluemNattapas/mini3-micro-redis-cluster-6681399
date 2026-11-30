@@ -17,7 +17,7 @@ exec "$MRC" run \
   --node 127.0.0.1:7001 --node 127.0.0.1:7002 --node 127.0.0.1:7003 \
   --start-node ./scripts/start-node.sh \
   --stop-node ./scripts/stop-node.sh \
-  --ctl "./target/release/cluster-ctl --coordinator 127.0.0.1:7000" \
+  --ctl "./target/release/cluster-ctl --coordinator 127.0.0.1:7100" \
   --router-pid @run/router-6380.pid \
   --history "run/history-$(date +%H%M%S).jsonl" \
   "$@"

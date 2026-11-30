@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start a local cluster: 1 coordinator (7000), 3 storage nodes (7001-7003),
+# Start a local cluster: 1 coordinator (7100), 3 storage nodes (7001-7003),
 # 2 routers (6379, 6380). Logs and pid files go to run/.
 # Usage: start-cluster.sh [VNODES]    (default 100)
 set -euo pipefail
@@ -38,10 +38,10 @@ for p in 7001 7002 7003; do
   ./scripts/start-node.sh "$p" > /dev/null
   echo "started node on $HOST:$p"
 done
-start coordinator 7000 target/release/coordinator --port 7000 --vnodes "$VNODES" \
+start coordinator 7100 target/release/coordinator --port 7100 --vnodes "$VNODES" \
   --node "$HOST:7001" --node "$HOST:7002" --node "$HOST:7003"
-start router 6379 target/release/router --port 6379 --coordinator "$HOST:7000"
-start router 6380 target/release/router --port 6380 --coordinator "$HOST:7000"
+start router 6379 target/release/router --port 6379 --coordinator "$HOST:7100"
+start router 6380 target/release/router --port 6380 --coordinator "$HOST:7100"
 
 echo
-target/release/cluster-ctl --coordinator "$HOST:7000" status
+target/release/cluster-ctl --coordinator "$HOST:7100" status

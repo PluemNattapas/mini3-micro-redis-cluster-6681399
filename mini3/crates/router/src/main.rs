@@ -26,7 +26,7 @@ struct Args {
     #[arg(long, default_value = "127.0.0.1")]
     bind: String,
 
-    #[arg(long, default_value = "127.0.0.1:7000")]
+    #[arg(long, default_value = "127.0.0.1:7100")]
     coordinator: String,
 }
 

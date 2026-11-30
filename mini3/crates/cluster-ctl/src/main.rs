@@ -5,7 +5,7 @@ use common::{proto, Client, Frame};
 #[derive(Parser)]
 #[command(about = "Operator CLI for the Micro-Redis Cluster")]
 struct Cli {
-    #[arg(long, global = true, default_value = "127.0.0.1:7000")]
+    #[arg(long, global = true, default_value = "127.0.0.1:7100")]
     coordinator: String,
 
     #[command(subcommand)]
