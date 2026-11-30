@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use bytes::Bytes;
@@ -8,6 +8,14 @@ use clap::Parser;
 use common::connection::Connection;
 use common::{proto, ring::Ring, Client, Frame};
 use tokio::net::{TcpListener, TcpStream};
+
+const RETRY_DEADLINE: Duration = Duration::from_secs(25);
+const MAX_BACKOFF: Duration = Duration::from_millis(50);
+
+enum Outcome {
+    Done(Frame),
+    Retry { refresh: bool },
+}
 
 #[derive(Parser)]
 #[command(about = "Micro-Redis Cluster router")]
@@ -162,13 +170,37 @@ impl Session {
     }
 
     async fn forward(&mut self, key: &[u8], args: Vec<Bytes>) -> Frame {
+        let deadline = Instant::now() + RETRY_DEADLINE;
+        let mut backoff = Duration::from_millis(1);
+        loop {
+            let refresh = match self.try_once(key, &args).await {
+                Outcome::Done(reply) => return reply,
+                Outcome::Retry { refresh } => refresh,
+            };
+            if Instant::now() >= deadline {
+                return Frame::error("CLUSTERDOWN gave up after retrying for 25s");
+            }
+            tokio::time::sleep(backoff).await;
+            backoff = (backoff * 2).min(MAX_BACKOFF);
+            if refresh {
+                if let Err(e) = self.shared.refresh_ring().await {
+                    eprintln!("router: ring refresh failed: {e:#}");
+                }
+            }
+        }
+    }
+
+
+    async fn try_once(&mut self, key: &[u8], args: &[Bytes]) -> Outcome {
         let ring = self.shared.ring();
         let Some(owner) = ring.owner(key) else {
-            return Frame::error("CLUSTERDOWN no storage nodes");
+            return Outcome::Retry { refresh: true };
         };
-        match self.send(owner, args).await {
-            Ok(reply) => reply,
-            Err(e) => Frame::error(format!("ERR node {owner} unreachable: {e}")),
+        match self.send(owner, args.to_vec()).await {
+            Ok(Frame::Error(e)) if e.starts_with("WRONGNODE") => Outcome::Retry { refresh: true },
+            Ok(Frame::Error(e)) if e.starts_with("TRYAGAIN") => Outcome::Retry { refresh: false },
+            Ok(reply) => Outcome::Done(reply),
+            Err(_) => Outcome::Retry { refresh: true },
         }
     }
 
