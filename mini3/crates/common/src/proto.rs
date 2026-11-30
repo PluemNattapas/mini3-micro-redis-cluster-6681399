@@ -1,5 +1,6 @@
 use crate::resp::Frame;
 use crate::ring::Ring;
+use bytes::Bytes;
 
 pub fn ring_to_frame(ring: &Ring) -> Frame {
     Frame::Array(vec![
@@ -28,6 +29,33 @@ pub fn ring_from_frame(frame: &Frame) -> Result<Ring, String> {
     }
 }
 
+pub fn ring_to_args(ring: &Ring) -> Vec<Bytes> {
+    let mut args = vec![
+        Bytes::from(ring.epoch().to_string()),
+        Bytes::from(ring.vnodes().to_string()),
+    ];
+    args.extend(ring.nodes().map(|n| Bytes::from(n.to_string())));
+    args
+}
+
+pub fn ring_from_args(args: &[Bytes]) -> Result<Ring, String> {
+    let [epoch, vnodes, nodes @ ..] = args else {
+        return Err("a ring needs <epoch> <vnodes> <addr>...".into());
+    };
+    let num = |b: &Bytes| {
+        std::str::from_utf8(b)
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .ok_or_else(|| format!("not a number: {:?}", String::from_utf8_lossy(b)))
+    };
+    let (epoch, vnodes) = (num(epoch)?, num(vnodes)? as u32);
+    let addrs = nodes
+        .iter()
+        .map(|b| String::from_utf8(b.to_vec()).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Ring::with_nodes(epoch, vnodes, addrs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -51,5 +79,17 @@ mod tests {
     fn rejects_garbage() {
         assert!(ring_from_frame(&Frame::Integer(1)).is_err());
         assert!(ring_from_frame(&Frame::Array(vec![Frame::Integer(1)])).is_err());
+    }
+
+    #[test]
+    fn ring_args_roundtrip() {
+        let r = Ring::with_nodes(4, 100, ["127.0.0.1:7001", "127.0.0.1:7002"]);
+        assert_eq!(ring_from_args(&ring_to_args(&r)).unwrap(), r);
+    }
+
+    #[test]
+    fn ring_args_reject_garbage() {
+        assert!(ring_from_args(&[]).is_err());
+        assert!(ring_from_args(&[Bytes::from("x"), Bytes::from("100")]).is_err());
     }
 }
