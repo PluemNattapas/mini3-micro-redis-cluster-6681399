@@ -1,0 +1,5 @@
+keys,period,count,p50_us,p99_us,max_us
+staying,whole,489654,142,239,1080
+staying,during,310,154,748,841
+moving,whole,174040,142,239,14767
+moving,during,104,160,14583,14767

@@ -1,0 +1,5 @@
+target,command,requests_per_sec,p50_ms
+direct,SET,59701.49,0.015
+direct,GET,64935.07,0.015
+router,SET,30349.01,0.031
+router,GET,30303.03,0.031
