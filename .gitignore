@@ -27,3 +27,4 @@ target/
 mini3/run/
 *.log
 mrc-history-*.jsonl
+.venv/
